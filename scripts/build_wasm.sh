@@ -20,11 +20,11 @@ cd src/wasm
 emcc distance.c \
   -O3 \
   -msimd128 \
-  -s WASM=1 \
   -s EXPORTED_RUNTIME_METHODS='["HEAPF32","HEAP32"]' \
   -s EXPORTED_FUNCTIONS='["_clusterBeginRows","_clusterBeginMatrix","_clusterInput","_clusterStep","_clusterProgress","_clusterMerges","_clusterFree"]' \
   -s ALLOW_MEMORY_GROWTH=1 \
-  -s INITIAL_MEMORY=64MB \
+  -s MALLOC=emmalloc \
+  -s INITIAL_MEMORY=16MB \
   -s MAXIMUM_MEMORY=2GB \
   -s MODULARIZE=1 \
   -s EXPORT_ES6=1 \

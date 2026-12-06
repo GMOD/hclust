@@ -144,7 +144,9 @@ See `scripts/build_wasm.sh` for the full command. The flags worth knowing:
   -O3                              # Maximum optimization
   -msimd128                        # SIMD
   -s ALLOW_MEMORY_GROWTH=1         # Dynamic memory
-  -s INITIAL_MEMORY=64MB           # Start with 64MB
+  -s MALLOC=emmalloc               # A run makes ~11 large allocations, so
+                                   # emmalloc fits; dlmalloc adds ~5KB of wasm
+  -s INITIAL_MEMORY=16MB           # Grows on demand; 64MB showed no gain
   -s MAXIMUM_MEMORY=2GB            # Allow up to 2GB
   -s MODULARIZE=1 -s EXPORT_ES6=1  # ES6 module
   -s SINGLE_FILE=1                 # Inline the wasm as base64
