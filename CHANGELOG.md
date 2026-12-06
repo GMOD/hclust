@@ -1,3 +1,31 @@
+## [6.0.1](https://github.com/GMOD/hclust/compare/v6.0.0...v6.0.1) (2026-12-06)
+
+### Chores
+
+- Fail when the committed wasm bundle is stale; pin emscripten in one file ([4d3a8ad](https://github.com/GMOD/hclust/commit/4d3a8ad8c3aef109ad0f78ecc63f15fbd0eb2096))
+- Drop the vitest benchmark ([7d5b2ae](https://github.com/GMOD/hclust/commit/7d5b2ae433d0ab30666a056fc23c474a0a3d1aa0))
+- Drop persisted checkout credentials and the publish job's cache ([144e022](https://github.com/GMOD/hclust/commit/144e022da18b9d21bcf3cabe410d29ef01a85e45))
+- Emmalloc and a 16MB initial heap shrink the wasm bundle ([be8550f](https://github.com/GMOD/hclust/commit/be8550fc53a9338af12412ac8cf5dc6ce76a5b12))
+
+### Documentation
+
+- Trim README and list docs/ near the bottom ([1775824](https://github.com/GMOD/hclust/commit/1775824999c475e027ea7f7f49ee77fc00a4c2ea))
+- Quote real-genotype speedups instead of 20-column sine data ([97e3a7d](https://github.com/GMOD/hclust/commit/97e3a7d3d62c2aeab8a139edf9bc8af19cd37438))
+- Fix Title Case headings, clefts, and figures of speech in prose ([92e79ca](https://github.com/GMOD/hclust/commit/92e79ca7a563132ab6fcadaecd4bf7ec34dbcb04))
+- Say the round trip preserves heights rather than claiming exactness ([75521bc](https://github.com/GMOD/hclust/commit/75521bc64b277fbce38df72defd887a43fb6b4c1))
+- Trusted publishing adds provenance without a --provenance flag ([e88d8ee](https://github.com/GMOD/hclust/commit/e88d8eec17722685691d0b3efc357d541e88cf16))
+
+### Other Changes
+
+- Run greenelab and the C generations on real genotypes ([3e5a6bc](https://github.com/GMOD/hclust/commit/3e5a6bc02d46b93d052ece92f7527ef99aa523d2))
+- Rewrite AI-writing tropes in docs ([c3abf2a](https://github.com/GMOD/hclust/commit/c3abf2a8a52389f970c0c00eba4800a1bf374bdf))
+- Restore claims changed by the tropes rewrite ([b6a110d](https://github.com/GMOD/hclust/commit/b6a110d749abf8d3be874aaf6e95b8308344b354))
+- Fold short verdict sentences into their neighbours ([15baead](https://github.com/GMOD/hclust/commit/15baead6d6cb82292ab13ab903b3d3f6c73ece60))
+- Fix doc errors found in the tropes audit ([8118f26](https://github.com/GMOD/hclust/commit/8118f2697bcb98db021f6c3e0072ecf87202e43d))
+- Restore wording the tropes rewrite changed without a trope ([4e6ecee](https://github.com/GMOD/hclust/commit/4e6eceed2042f6ab89e8b6cd6446beade9bbc86c))
+- State the section's finding in vague headings ([9b9d81e](https://github.com/GMOD/hclust/commit/9b9d81ee9174472d95a9581086092898e6c1c95a))
+- Bump deps, drop unused dev deps and stale ignores ([900af25](https://github.com/GMOD/hclust/commit/900af2594166969b01f28199141f7ebfa3566ec1))
+
 ## [6.0.0](https://github.com/GMOD/hclust/compare/v5.3.0...v6.0.0) (2026-09-15)
 
 ### Features
