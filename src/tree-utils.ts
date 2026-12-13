@@ -196,13 +196,16 @@ export function fromNewick(s: string): ClusterNode {
   // root's height; taking the max rather than any one leaf also gives a sane
   // answer for a phylogeny, whose leaves are ragged.
   const depth = new Map<ClusterNode, number>([[root, parsed.length ?? 0]])
+  // Track the maximum during traversal to avoid spreading large trees into
+  // a function call whose argument count is limited by the JS engine.
+  let deepest = -Infinity
   for (const { source, target } of pairs) {
     const own = depth.get(target)!
+    deepest = Math.max(deepest, own)
     for (const [i, child] of source.children?.entries() ?? []) {
       depth.set(target.children![i]!, own + (child.length ?? 0))
     }
   }
-  const deepest = Math.max(...depth.values())
   for (const [node, d] of depth) {
     node.height = deepest - d
   }
