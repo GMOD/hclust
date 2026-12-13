@@ -191,6 +191,16 @@ describe('tree-utils', () => {
       expect(tree.children?.[1]?.height).toBe(0)
     })
 
+    it('reads heights for a tree with 150,000 leaves', () => {
+      const leafCount = 150_000
+      const tree = fromNewick(`(${'A:1,'.repeat(leafCount - 1)}B:3);`)
+
+      expect(tree.height).toBe(3)
+      expect(tree.children).toHaveLength(leafCount)
+      expect(tree.children?.[0]).toEqual({ name: 'A', height: 2 })
+      expect(tree.children?.at(-1)).toEqual({ name: 'B', height: 0 })
+    })
+
     it('should parse nested structure', () => {
       const newick = '((A,B),C);'
       const tree = fromNewick(newick)
