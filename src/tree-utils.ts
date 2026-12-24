@@ -202,7 +202,12 @@ export function fromNewick(s: string): ClusterNode {
       depth.set(target.children![i]!, own + (child.length ?? 0))
     }
   }
-  const deepest = Math.max(...depth.values())
+  // a loop, since spreading one argument per node into Math.max overflows the
+  // stack on a large tree
+  let deepest = -Infinity
+  for (const d of depth.values()) {
+    deepest = Math.max(deepest, d)
+  }
   for (const [node, d] of depth) {
     node.height = deepest - d
   }

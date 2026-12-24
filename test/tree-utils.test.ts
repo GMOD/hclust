@@ -561,3 +561,8 @@ describe('deep trees', () => {
     expect(depth).toBe(9_999)
   })
 })
+
+it('fromNewick reads a tree with more nodes than one call takes arguments', () => {
+  const leaves = Array.from({ length: 200_000 }, (_, i) => `l${i}:1`)
+  expect(fromNewick(`(${leaves.join(',')});`).height).toBe(1)
+})
