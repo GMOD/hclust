@@ -1,3 +1,13 @@
+## [6.0.2](https://github.com/GMOD/hclust/compare/v6.0.1...v6.0.2) (2026-12-26)
+
+### Bug Fixes
+
+- FromNewick threw "Maximum call stack size exceeded" on a tree of more than about 125,000 nodes; it now finds the deepest leaf in a loop ([3e2fef8](https://github.com/GMOD/hclust/commit/3e2fef87bf36c1d3eb131f25c40d10a66e12a5b6))
+
+### Documentation
+
+- Npm trust needs --allow-publish and npm 11.15 ([d19e0f3](https://github.com/GMOD/hclust/commit/d19e0f3d3cb4d052415c7706e65029763e1dd6b4))
+
 ## [6.0.1](https://github.com/GMOD/hclust/compare/v6.0.0...v6.0.1) (2026-12-06)
 
 ### Chores
