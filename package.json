@@ -51,7 +51,8 @@
     "build": "pnpm build:wasm && pnpm build:esm && pnpm build:es5",
     "prebuild": "pnpm clean",
     "postbuild:es5": "echo '{\"type\": \"commonjs\"}' > dist/package.json",
-    "preversion": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm check:wasm && pnpm test --run && pnpm test:pack",
+    "own-deps": "pnpm outdated -r '@gmod/*' '@jbrowse/*'",
+    "preversion": "pnpm own-deps && pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm check:wasm && pnpm test --run && pnpm test:pack",
     "version": "git-cliff --tag v$npm_package_version --unreleased --prepend CHANGELOG.md && git add CHANGELOG.md",
     "postversion": "git push --follow-tags"
   },
@@ -72,6 +73,6 @@
   },
   "main": "dist/index.js",
   "dependencies": {
-    "@gmod/newick": "^1.1.0"
+    "@gmod/newick": "^1.2.0"
   }
 }

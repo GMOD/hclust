@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@gmod/newick':
-        specifier: ^1.1.0
-        version: 1.1.0
+        specifier: ^1.2.0
+        version: 1.2.0
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -99,8 +99,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@gmod/newick@1.1.0':
-    resolution: {integrity: sha512-sqJ9AwgLqCKvmwufTNf9GhmGcxrDv8Mp7boCj390J40gSQkdAF9yyFteL/bcGWUxTJfGQXH928ezMyW/KHOuFQ==}
+  '@gmod/newick@1.2.0':
+    resolution: {integrity: sha512-SgizEYxjUdpnKu7NxJpDurRUS3oQFK3R9JfVUVIT5HN4AU5rHDlncfVsnRqYME21xzCHIDhPitxOZOl6swJVNg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1245,7 +1245,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@gmod/newick@1.1.0': {}
+  '@gmod/newick@1.2.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
