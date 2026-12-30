@@ -183,6 +183,96 @@ v3.0.4 snapshots pass unchanged.
 
 **2504 × 3106: 7.0s → 2.8s (2.5×)**; 1.45 → 3.5 G pair-elements/s.
 
+## 8. Collapse zero-distance groups
+
+_Dec 2026._ Step 4's cache pays where a merge invalidates few cached neighbours.
+A group of identical rows is the opposite case: every member's nearest neighbour
+is another member at distance 0, so each merge inside the group leaves every
+other member stale and they all rescan, which is one iteration at O(k²) and the
+whole run back at O(N³). It is why "what still costs" named tied input in every
+version up to this one.
+
+Narrow phased windows are mostly duplicates, and JBrowse clusters them: the
+bundled 1000 Genomes slice holds 73 distinct haplotypes over 2 kb and 977 over
+20 kb, of 5008 either way, and clustering the 2 kb window took 94 s.
+
+The fold rests on two properties of UPGMA. Zero is the smallest distance a
+metric gives, so a zero pair merges at height 0 before anything else whatever
+else the matrix holds; and a cluster's distance to another is the mean over its
+members' pairwise distances, whichever order its members joined in. So a group
+of mutually-zero rows is collapsed in one pass before the merge loop starts
+(`PHASE_DEDUPE`): emit the merges the loop would have emitted, mean the group's
+rows into the surviving slot's, and hand the loop the distinct rows. The merges
+emitted are the pair of smallest combined size, tied on slot, which for a group
+of singletons is a balanced binary merge — the two at the front of a FIFO whose
+merges push back, since a cluster's size only grows.
+
+What the pass folds is a **component** of the zero graph, closed under zero
+edges, and only while that component is also a clique. Both halves are
+load-bearing, and each was a bug first. Collecting the rows zero from one row is
+not a component: a third row zero from one of those and positive from the first
+sits outside the group, and folding the group merged its zero pair at a distance
+the mean had invented. A component that is not a clique cannot be folded at all,
+because only a matching of its zero pairs can merge at height 0 and folding one
+of them destroys the rest; it is left whole for the merge loop, which resolves
+its ties as it always has, while the other components still fold.
+
+`pnpm bench:ties`, both builds in one sitting, each case a first call in a fresh
+process:
+
+| Case  | N × V      | distinct rows |   6.0.2 |  after | speedup |
+| ----- | ---------- | ------------: | ------: | -----: | ------: |
+| 2 kb  | 5008 × 69  |            73 | 93.61 s | 0.51 s |    184× |
+| 5 kb  | 5008 × 160 |           210 | 15.49 s | 0.61 s |     25× |
+| 10 kb | 5008 × 300 |           498 |  8.01 s | 1.03 s |    7.8× |
+| 20 kb | 5008 × 661 |           977 |  5.15 s | 2.30 s |    2.2× |
+
+Every case is the same 5008 haplotypes; what differs is how many of them are
+duplicates of another, which is also why the 2 kb window — the narrowest, with
+the fewest columns to build distances from — was the slowest of the four before
+and is the fastest after. One sitting per table matters here more than usual:
+across sittings the same 2 kb case came out 84 s and 94 s on the 6.0.2 side.
+
+One component is folded per slice, so the longest stretch the pass holds the
+thread now scales with the largest component rather than with N: at a 1 ms
+budget, 6,000 identical rows block it for 71 ms and 10,000 for 193 ms, against a
+few ms before. Abort latency is unaffected, and the 5008-row window is inside
+the 50 ms default, but that product is the number to watch — a component's BFS
+has to read every member's row to prove the component closed, so cutting the
+slice further means a cursor through the BFS rather than a cheaper test.
+
+Where nothing is a duplicate the pass is pure cost, and that is where to read
+it: 5008 all-distinct rows over 661 columns ran 2.24 s before and 2.34 s after,
+and over 200 columns 1.11 s and 1.12 s. One pass over the matrix the run has
+already built, half of it by symmetry.
+
+The tree, the leaf order and the Newick string are unchanged against the
+previous build: on the v3.0.4 datasets, on 93 duplicate-heavy cases, and on
+5,250 random symmetric matrices a quarter to all zeros, where zero is rarely
+transitive. `clustersGivenK` can differ, and only above the distinct-row count,
+where the partition cuts a group of identical rows and which members fall on
+which side is arbitrary — the fold's snapshot differs there from the merge
+loop's, both of them valid.
+
+A supplied matrix holding a negative distance stands the whole pass down: zero
+is then not the smallest distance in it, so a zero pair is no longer first to
+merge.
+
+Zero is transitive in a metric, which is why a row input folds whole. It need
+not be in a supplied matrix, and `euclideanDistance` squares in float, so even
+from rows a difference under ~2.6e-23 squares to zero: distance 0 is a tolerance
+there rather than equality, and a tolerance is not transitive. The
+component-and-clique rule above covers both.
+
+One difference the fold cannot avoid is float rounding, and it needs a matrix
+that breaks the triangle inequality to show at all: where a group's members
+disagree on their distance to an outside row, `(a+b+c)/3` in one step is not
+`(2/3)·float((a+b)/2) + (1/3)·c`, which rounds its intermediate through float32.
+Of 8,000 such matrices 2,395 differ in height by a ulp or two, 7 of those in the
+fourth decimal `toNewick` prints, and none in the leaf order. Where a group's
+rows are equal, which is every group a row input produces, the mean sums in
+double and reads the row's own distance back unchanged.
+
 ## Results
 
 End to end, greenelab/hclust against the shipped build, through WebAssembly,
@@ -241,10 +331,18 @@ came out 2 to 3× slower across the board.
 
 ## What still costs
 
-Tied input, meaning data with many identical rows such as sparse coverage
-vectors or genotypes over a narrow window, gains far less from step 4 than
-continuous data does. When many clusters share a nearest neighbour, one merge
-invalidates many cached entries, and each of those clusters rescans.
+Rows that are near-identical rather than identical still cost what tied input
+used to. Step 8 folds a group a distance of exactly zero apart; a group whose
+distances are tiny but distinct keeps one cached neighbour each, and a merge
+inside it invalidates them all, which is step 4's weak spot at full strength.
+Sparse coverage vectors quantised to the same value land in the fold; the same
+vectors at float precision do not.
+
+The distance build still runs over every row, duplicates included. A row input
+of 5008 haplotypes over 2 kb builds 12.5 M distances to find 73 distinct rows,
+where hashing the rows first would build 2,628. JBrowse reaches the merge loop
+with a matrix the GPU built, where the build is not ours to skip, but a caller
+without a device pays it.
 
 Memory, rather than time, limits the input size. The distance matrix is a full
 N×N float32: 400MB at N=10,000, 1.6GB at N=20,000, against a 2GB heap cap
@@ -279,6 +377,7 @@ Each table above has a command that regenerates it:
 pnpm bench:generations   # the three C generations
 pnpm bench:greenelab     # greenelab vs the shipped wasm
 pnpm bench:real          # the shipped wasm, first call and warm
+pnpm bench:ties          # narrow phased windows, mostly duplicate rows
 ```
 
 `bench:generations`, `bench:greenelab` and `bench:real` read the same input.

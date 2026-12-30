@@ -120,6 +120,7 @@ enum {
   PHASE_VALIDATE_ROWS,
   PHASE_DISTANCES,
   PHASE_MIRROR,
+  PHASE_DEDUPE,
   PHASE_NEAREST,
   PHASE_MERGE,
   PHASE_FINISHED
@@ -155,6 +156,10 @@ typedef struct {
   int* nn;
   float* nnDist;
   int* nnSize;
+  int* alive;
+  int* seen;
+  int* groupQueue;
+  int skipDedupe;
   int numActive;
   int row;
   int col;
@@ -369,6 +374,10 @@ static int mirrorDistances(Run* run, double deadline) {
     if (validate) {
       for (size_t j = i + 1; j < n; j++) {
         if (!isfinite(row[j])) return STEP_NON_FINITE;
+        // A supplied matrix is any metric built anywhere, so it can hold a
+        // negative distance; dedupeZeroGroups takes zero to be the smallest
+        // distance in the matrix, which is then untrue, so it stands down.
+        if (row[j] < 0.0f) run->skipDedupe = 1;
       }
     }
     distances[i * n + i] = 0.0f;
@@ -385,8 +394,164 @@ static int mirrorDistances(Run* run, double deadline) {
     }
   }
   run->row = 0;
+  run->phase = PHASE_DEDUPE;
+  return STEP_DONE;
+}
+
+// Hands the merge loop the slots left standing, in slot order.
+static int endDedupe(Run* run, int iteration) {
+  int numActive = 0;
+  for (int i = 0; i < run->numSamples; i++) {
+    if (run->alive[i]) {
+      run->activeList[numActive] = i;
+      run->activePos[i] = numActive;
+      numActive++;
+    }
+  }
+  run->numActive = numActive;
+  run->iteration = iteration;
+  run->progress[1] = iteration;
+  run->row = 0;
   run->phase = PHASE_NEAREST;
   return STEP_DONE;
+}
+
+// Collapses each group of rows a distance of exactly zero apart into one
+// cluster, before the merge loop starts.
+//
+// Zero is the smallest distance a metric gives, so every such pair merges at
+// height 0 ahead of everything else whatever else the matrix holds, and in
+// average linkage a cluster's distance to another is the mean over its
+// members' pairwise ones however its members joined — so the whole group can
+// be folded in one pass, and the rows it leaves behind are the rows the merge
+// loop would have left.
+//
+// What this buys: a merge inside a tied group leaves every other member's
+// cached neighbour stale, so mergeStep's refresh rescans them all and the
+// iteration degrades to O(k^2). Phased haplotypes over a small window are
+// mostly duplicates — 5008 1000 Genomes haplotypes over 2 kb hold 73 distinct
+// values — and took 94 s, against 5.2 s over 20 kb where most are distinct.
+//
+// The merges emitted are the merge loop's own: it takes the pair of smallest
+// combined size, tied on slot, which for a group of singletons is a balanced
+// binary merge — the two at the front of a FIFO whose merges push back, since
+// a cluster's size only grows. They come out one group at a time rather than
+// interleaved between groups, which the tree cannot see: a group's merges are
+// all at height 0 and touch no slot outside it.
+//
+// What counts as a group is the strict part, and both halves below were a bug
+// first. Zero is transitive in a metric, but a supplied matrix need not obey
+// the triangle inequality, and `euclideanDistance` squares in float, so even
+// from rows a difference below ~2.6e-23 squares to zero: two rows can both
+// read zero from a third and 5 from each other. So a group is a component of
+// the zero graph, closed, and it folds only while it is also a clique —
+// docs/optimizations.md step 8 has the shapes that forced each half.
+static int dedupeZeroGroups(Run* run, double deadline) {
+  if (run->skipDedupe) {
+    return endDedupe(run, run->iteration);
+  }
+  float* distances = run->distances;
+  const int n = run->numSamples;
+  int* sizes = run->sizes;
+  int* alive = run->alive;
+  int* seen = run->seen;
+  int* queue = run->groupQueue;
+  int iteration = run->iteration;
+  size_t work = 0;
+  for (int i = run->row; i < n; i++) {
+    work += 1;
+    if (alive[i] && seen[i] < 0) {
+      // The slots zero from i, then the slots zero from those, and so on: a
+      // component of the zero graph, closed, so no slot left outside it is
+      // zero from one of its members. Collecting only the slots zero from i
+      // is not enough — a third row zero from one member and positive from i
+      // sits outside such a group, and folding the group merges it at a
+      // distance the mean invented.
+      int members = 1;
+      queue[0] = i;
+      seen[i] = i;
+      size_t edges = 0;
+      // From i rather than from 0: no slot below i is both alive and zero from
+      // a member, or it would have entered this component first and i would
+      // carry its tag already. i itself is in range, since the clique count
+      // below needs the edges back to it.
+      for (int head = 0; head < members; head++) {
+        const int a = queue[head];
+        const float* rowA = distances + (size_t)a * n;
+        for (int j = i; j < n; j++) {
+          if (j == a || !alive[j] || rowA[j] != 0.0f) continue;
+          edges++;
+          if (seen[j] != i) {
+            seen[j] = i;
+            queue[members++] = j;
+          }
+        }
+        work += n - i;
+      }
+      // A component folds only while it is also a clique, which is every
+      // member zero from every other: m(m-1) directed edges. Short of that,
+      // only a matching of its zero pairs can merge at height 0 and folding
+      // one of them would destroy the rest, so the component is left whole
+      // and the merge loop resolves its ties as it always has. The other
+      // components still fold, since no zero pair crosses between components
+      // and a fold cannot make one: the mean below is bounded below by the
+      // smallest distance it averages, itself a representable positive float,
+      // and round-to-nearest carries nothing at or above FLT_TRUE_MIN to
+      // zero — denormals included, where a sum and a divide would otherwise
+      // be the place to look for an underflow.
+      //
+      // A clique's members are all zero from i, so the scan of i's own row
+      // found them and `queue` is in slot order, i lowest — which is the
+      // order the merges below pair them in.
+      if (members > 1 && edges == (size_t)members * (members - 1)) {
+        int head = 0;
+        int tail = members;
+        while (tail - head > 1) {
+          int a = queue[head];
+          int b = queue[head + 1];
+          if (a > b) { int t = a; a = b; b = t; }
+          run->heights[iteration] = 0.0f;
+          run->mergeA[iteration] = a;
+          run->mergeB[iteration] = b;
+          iteration++;
+          sizes[a] = sizes[a] + sizes[b];
+          alive[b] = 0;
+          queue[tail++] = a;
+          head += 2;
+        }
+        // Each slot still standing is this group's mean distance away, which
+        // is what the Lance-Williams update accumulates one member at a time.
+        // Summed in double, so a group whose rows are equal — every group a
+        // row input produces — reads its own distance back unchanged. Another
+        // group's column already holds that group's mean, and a mean of means
+        // over disjoint groups of equal weight is the mean over the pairs.
+        // The group's own members are out of the loop by their alive flag,
+        // their rows still intact to be read: only row and column i are
+        // written.
+        for (int k = 0; k < n; k++) {
+          if (!alive[k] || k == i) continue;
+          double sum = 0;
+          for (int a = 0; a < members; a++) {
+            sum += (double)distances[(size_t)queue[a] * n + k];
+          }
+          float mean = (float)(sum / members);
+          distances[(size_t)i * n + k] = mean;
+          distances[(size_t)k * n + i] = mean;
+        }
+        work += (size_t)members * n;
+      }
+    }
+    if (work >= WORK_PER_CLOCK_READ) {
+      work = 0;
+      if (emscripten_get_now() >= deadline) {
+        run->row = i + 1;
+        run->iteration = iteration;
+        run->progress[1] = iteration;
+        return STEP_MORE;
+      }
+    }
+  }
+  return endDedupe(run, iteration);
 }
 
 // nn[i] is the active j minimising (distance, size, slot) lexicographically.
@@ -397,16 +562,17 @@ static int mirrorDistances(Run* run, double deadline) {
 static int seedNearest(Run* run, double deadline) {
   const float* distances = run->distances;
   const int n = run->numSamples;
+  const int numActive = run->numActive;
   const int* sizes = run->sizes;
   const int* activeList = run->activeList;
   int* nn = run->nn;
   float* nnDist = run->nnDist;
   int* nnSize = run->nnSize;
   size_t work = 0;
-  for (int ai = run->row; ai < n; ai++) {
+  for (int ai = run->row; ai < numActive; ai++) {
     findNearest(activeList[ai], distances, n, sizes,
-                activeList, n, nn, nnDist, nnSize);
-    work += n;
+                activeList, numActive, nn, nnDist, nnSize);
+    work += numActive;
     if (work >= WORK_PER_CLOCK_READ) {
       work = 0;
       if (emscripten_get_now() >= deadline) {
@@ -415,7 +581,8 @@ static int seedNearest(Run* run, double deadline) {
       }
     }
   }
-  run->iteration = 0;
+  // iteration is the merge counter, not this phase's cursor: the dedupe has
+  // already emitted the merges it folded in, and the loop goes on from there.
   run->phase = PHASE_MERGE;
   return STEP_DONE;
 }
@@ -453,6 +620,9 @@ void clusterFree(Run* run) {
   free(run->nn);
   free(run->nnDist);
   free(run->nnSize);
+  free(run->alive);
+  free(run->seen);
+  free(run->groupQueue);
   free(run);
 }
 
@@ -475,9 +645,15 @@ static Run* allocateRun(int numSamples, int vectorSize, int matrixInput) {
   run->nn         = (int*)malloc(n * sizeof(int));
   run->nnDist     = (float*)malloc(n * sizeof(float));
   run->nnSize     = (int*)malloc(n * sizeof(int));
+  run->alive      = (int*)malloc(n * sizeof(int));
+  run->seen       = (int*)malloc(n * sizeof(int));
+  // The group being collapsed, then the clusters its merges leave: 2m-1 slots
+  // for a group of m.
+  run->groupQueue = (int*)malloc(2 * n * sizeof(int));
   if (!run->distances || (!matrixInput && !run->data) || !run->merges ||
       !run->sizes || !run->activeList || !run->activePos ||
-      !run->lastHeight || !run->nn || !run->nnDist || !run->nnSize) {
+      !run->lastHeight || !run->nn || !run->nnDist || !run->nnSize ||
+      !run->alive || !run->seen || !run->groupQueue) {
     clusterFree(run);
     return NULL;
   }
@@ -492,6 +668,8 @@ static Run* allocateRun(int numSamples, int vectorSize, int matrixInput) {
     run->activeList[i] = (int)i;
     run->activePos[i] = (int)i;
     run->lastHeight[i] = 0.0f;
+    run->alive[i] = 1;
+    run->seen[i] = -1;
   }
   run->numActive = numSamples;
   return run;
@@ -538,6 +716,7 @@ int clusterStep(Run* run, double budgetMs) {
       case PHASE_VALIDATE_ROWS: rc = validateRows(run, deadline); break;
       case PHASE_DISTANCES:     rc = fillDistances(run, deadline); break;
       case PHASE_MIRROR:        rc = mirrorDistances(run, deadline); break;
+      case PHASE_DEDUPE:        rc = dedupeZeroGroups(run, deadline); break;
       case PHASE_NEAREST:       rc = seedNearest(run, deadline); break;
       case PHASE_MERGE:         rc = mergeAll(run, deadline); break;
       default:                  return STEP_DONE;

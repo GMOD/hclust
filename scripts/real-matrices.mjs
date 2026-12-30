@@ -53,6 +53,27 @@ export const cases = [
   },
 ]
 
+// Narrow phased windows, where most of the 5008 haplotypes are duplicates of
+// another: a 2 kb window of the bundled slice holds 73 distinct haplotypes.
+// `cases` keeps its indices, which the tables in docs/optimizations.md and
+// bench-vs-greenelab's `--case=` arguments name, so these are their own list.
+export const tiedCases = [
+  { label: '2 kb window, MAF 0, haplotypes', bp: 2_000, maf: 0, phased: true },
+  { label: '5 kb window, MAF 0, haplotypes', bp: 5_000, maf: 0, phased: true },
+  {
+    label: '10 kb window, MAF 0, haplotypes',
+    bp: 10_000,
+    maf: 0,
+    phased: true,
+  },
+  {
+    label: '20 kb window, MAF 0, haplotypes',
+    bp: 20_000,
+    maf: 0,
+    phased: true,
+  },
+]
+
 function readSites(text) {
   const sites = []
   let numSamples = 0
@@ -172,11 +193,12 @@ function buildMatrix({ bp, maf, phased }, { sites, numSamples }) {
   return data
 }
 
+export function loadMatrixFor(spec, vcf = defaultVcf) {
+  return buildMatrix(spec, readSites(gunzipSync(readFileSync(vcf)).toString()))
+}
+
 export function loadMatrix(index, vcf = defaultVcf) {
-  return buildMatrix(
-    cases[index],
-    readSites(gunzipSync(readFileSync(vcf)).toString()),
-  )
+  return loadMatrixFor(cases[index], vcf)
 }
 
 export function writeMatrix(data, path) {

@@ -59,7 +59,9 @@ input too large for the 2GB wasm heap.
 - `tree: ClusterNode` — root of the dendrogram. Leaves have `height` 0.
 - `order: number[]` — sample indices in left-to-right leaf order.
 - `clustersGivenK: number[][][]` — `clustersGivenK[k]` partitions the samples
-  into `k+1` clusters. Built lazily, and O(N²) memory (~330MB at N=3000).
+  into `k+1` clusters. Built lazily, and O(N²) memory (~330MB at N=3000). Where
+  rows are identical, a `k` above the number of distinct rows cuts a group of
+  them, and which members fall on which side is arbitrary.
 
 ## Other exports
 
