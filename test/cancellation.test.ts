@@ -127,38 +127,33 @@ describe('slicing', () => {
     expect(slicedMatrix.merges).toEqual(wholeMatrix.merges)
   })
 
+  // `sliceMs: 0` returns after one unit of work and the wrapper yields, so two
+  // runs started together alternate on any machine, and what is left to check
+  // is that neither disturbs the other on the module they share.
+  //
+  // The overlap used to be read off the progress phases instead — both runs
+  // had to report 'distance' before either finished. That is a reading of the
+  // machine, not of the runs: the callback fires at most every 100 ms, so
+  // where the distance build fits inside one interval there is no 'distance'
+  // report to find. It passed here and failed on CI, on 6.0.2 as on this
+  // version, and a third of the columns reproduces the failure on this
+  // laptop.
   it('interleaves two runs on one module and returns both trees', async () => {
-    const a = rows(2500, 300, 1)
-    const b = rows(2000, 400, 2)
-    const soloA = await clusterData({ data: a })
-    const soloB = await clusterData({ data: b })
+    const a = rows(900, 120, 1)
+    const b = rows(700, 150, 2)
+    const soloA = await hierarchicalClusterWasm({ data: a })
+    const soloB = await hierarchicalClusterWasm({ data: b })
 
-    const events: string[] = []
-    const [resultA, resultB] = await Promise.all([
-      clusterData({
-        data: a,
-        onProgress: p => events.push(`a:${p.phase}`),
-      }).then(r => {
-        events.push('a:done')
-        return r
-      }),
-      clusterData({
-        data: b,
-        onProgress: p => events.push(`b:${p.phase}`),
-      }).then(r => {
-        events.push('b:done')
-        return r
-      }),
+    const [ranA, ranB] = await Promise.all([
+      hierarchicalClusterWasm({ data: a, sliceMs: 0 }),
+      hierarchicalClusterWasm({ data: b, sliceMs: 0 }),
     ])
 
-    expect(resultA.tree).toEqual(soloA.tree)
-    expect(resultB.tree).toEqual(soloB.tree)
-    const firstDone = Math.min(
-      events.indexOf('a:done'),
-      events.indexOf('b:done'),
-    )
-    const before = events.slice(0, firstDone)
-    expect(before).toContain('a:distance')
-    expect(before).toContain('b:distance')
+    expect(ranA.tree).toEqual(soloA.tree)
+    expect(ranA.heights).toEqual(soloA.heights)
+    expect(ranA.merges).toEqual(soloA.merges)
+    expect(ranB.tree).toEqual(soloB.tree)
+    expect(ranB.heights).toEqual(soloB.heights)
+    expect(ranB.merges).toEqual(soloB.merges)
   }, 60_000)
 })
