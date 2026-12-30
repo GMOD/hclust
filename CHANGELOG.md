@@ -1,3 +1,13 @@
+## [6.1.0](https://github.com/GMOD/hclust/compare/v6.0.2...v6.1.0) (2026-12-30)
+
+### Chores
+
+- Take @gmod/newick 1.1.0 -> 1.2.0 and check our own packages in preversion ([f6d6326](https://github.com/GMOD/hclust/commit/f6d63269eb72d38aef44abcc01e2d8b374a8f388))
+
+### Performance Improvements
+
+- Clustering 5008 haplotypes over a 2 kb window took 94 s, because a group of identical rows rescanned on every merge inside it ([cd547bb](https://github.com/GMOD/hclust/commit/cd547bb3ab28bc190b48af5821a21d0e9c0f5a04))
+
 ## [6.0.2](https://github.com/GMOD/hclust/compare/v6.0.1...v6.0.2) (2026-12-26)
 
 ### Bug Fixes
